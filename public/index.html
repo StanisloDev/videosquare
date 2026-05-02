@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VideoSquare — Stretch to 1:1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --surface2: #1a1a1a;
+    --border: #2a2a2a;
+    --accent: #e8ff00;
+    --accent2: #ff3c3c;
+    --text: #f0f0f0;
+    --muted: #555;
+    --mono: 'Space Mono', monospace;
+    --display: 'Bebas Neue', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Scanline overlay ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 40px;
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  header::after {
+    content: '■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■ ■';
+    position: absolute;
+    right: 40px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--border);
+    letter-spacing: 4px;
+    font-size: 10px;
+  }
+
+  .logo {
+    font-family: var(--display);
+    font-size: 42px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    line-height: 1;
+  }
+
+  .tagline {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* ── Layout ── */
+  main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  /* ── Drop Zone ── */
+  #dropzone {
+    border: 2px dashed var(--border);
+    background: var(--surface);
+    padding: 60px 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #dropzone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent 40%, rgba(232,255,0,0.02) 100%);
+    pointer-events: none;
+  }
+
+  #dropzone.drag-over {
+    border-color: var(--accent);
+    background: rgba(232,255,0,0.04);
+  }
+
+  #dropzone.has-files {
+    border-style: solid;
+    border-color: var(--border);
+    padding: 24px 40px;
+  }
+
+  .drop-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    display: block;
+    filter: grayscale(1) brightness(0.4);
+    transition: filter 0.2s;
+  }
+
+  #dropzone:hover .drop-icon,
+  #dropzone.drag-over .drop-icon {
+    filter: none;
+  }
+
+  .drop-title {
+    font-family: var(--display);
+    font-size: 28px;
+    letter-spacing: 2px;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .drop-sub {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .drop-sub span {
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+  }
+
+  #fileInput { display: none; }
+
+  /* ── File list ── */
+  #fileList {
+    margin-top: 2px;
+    display: none;
+  }
+
+  .file-item {
+    display: grid;
+    grid-template-columns: 80px 1fr auto;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    transition: background 0.1s;
+  }
+
+  .file-item:last-child { border-bottom: none; }
+
+  .file-thumb {
+    width: 80px;
+    height: 50px;
+    background: var(--surface2);
+    object-fit: cover;
+    display: block;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .file-thumb video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .file-thumb .thumb-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 20px;
+  }
+
+  .file-info { min-width: 0; }
+
+  .file-name {
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+
+  .file-meta {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .file-status {
+    font-size: 11px;
+    text-align: right;
+    min-width: 120px;
+  }
+
+  .file-status .bar-wrap {
+    height: 3px;
+    background: var(--surface2);
+    margin-top: 6px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .file-status .bar {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.3s;
+  }
+
+  .file-status .bar.done { background: #00ff88; width: 100%; }
+  .file-status .bar.error { background: var(--accent2); width: 100%; }
+
+  .status-text {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .status-text.done { color: #00ff88; }
+  .status-text.error { color: var(--accent2); }
+  .status-text.active { color: var(--accent); }
+
+  .remove-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 4px;
+    line-height: 1;
+    transition: color 0.15s;
+  }
+  .remove-btn:hover { color: var(--accent2); }
+
+  /* ── Add more row ── */
+  .add-more-row {
+    padding: 12px 16px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: color 0.15s;
+  }
+  .add-more-row:hover { color: var(--accent); }
+
+  /* ── Controls ── */
+  #controls {
+    margin-top: 32px;
+    display: none;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .btn-convert {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    font-family: var(--display);
+    font-size: 22px;
+    letter-spacing: 2px;
+    padding: 14px 40px;
+    cursor: pointer;
+    transition: transform 0.1s, box-shadow 0.1s;
+    flex: 1;
+    text-align: center;
+  }
+
+  .btn-convert:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(232,255,0,0.25);
+  }
+
+  .btn-convert:active { transform: translateY(0); }
+  .btn-convert:disabled {
+    background: var(--border);
+    color: var(--muted);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .quality-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+  }
+
+  .quality-label {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .quality-label span { color: var(--accent); }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 2px;
+    background: var(--border);
+    outline: none;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  /* ── Global progress ── */
+  #globalProgress {
+    display: none;
+    margin-top: 32px;
+    padding: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  .gp-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .gp-title {
+    font-family: var(--display);
+    font-size: 22px;
+    letter-spacing: 2px;
+  }
+
+  .gp-count {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .gp-bar-wrap {
+    height: 4px;
+    background: var(--surface2);
+    margin-bottom: 12px;
+  }
+
+  .gp-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #00ff88);
+    width: 0%;
+    transition: width 0.5s;
+  }
+
+  .gp-detail {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    min-height: 16px;
+  }
+
+  /* ── Download section ── */
+  #downloadSection {
+    display: none;
+    margin-top: 32px;
+    padding: 32px;
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #downloadSection::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(232,255,0,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .dl-icon { font-size: 40px; display: block; margin-bottom: 12px; }
+
+  .dl-title {
+    font-family: var(--display);
+    font-size: 36px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .dl-sub {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 28px;
+  }
+
+  .btn-download {
+    display: inline-block;
+    background: var(--accent);
+    color: #000;
+    font-family: var(--display);
+    font-size: 24px;
+    letter-spacing: 3px;
+    padding: 16px 56px;
+    text-decoration: none;
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+
+  .btn-download:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 32px rgba(232,255,0,0.3);
+  }
+
+  .btn-reset {
+    display: block;
+    margin: 20px auto 0;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    transition: color 0.15s;
+  }
+  .btn-reset:hover { color: var(--text); }
+
+  /* ── Error box ── */
+  .error-box {
+    margin-top: 16px;
+    padding: 16px;
+    background: rgba(255,60,60,0.08);
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    font-size: 12px;
+    display: none;
+  }
+
+  /* ── Info bar ── */
+  .info-bar {
+    margin-top: 48px;
+    padding: 20px 0;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 40px;
+    flex-wrap: wrap;
+  }
+
+  .info-item { display: flex; flex-direction: column; gap: 4px; }
+
+  .info-label {
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .info-value {
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  /* ── Film strip decoration ── */
+  .filmstrip {
+    height: 24px;
+    background:
+      repeating-linear-gradient(90deg,
+        var(--surface2) 0,
+        var(--surface2) 12px,
+        transparent 12px,
+        transparent 20px
+      );
+    border-top: 3px solid var(--surface2);
+    border-bottom: 3px solid var(--surface2);
+    margin: 40px 0;
+    opacity: 0.5;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    header { padding: 16px 20px; }
+    main { padding: 24px 16px 60px; }
+    .logo { font-size: 30px; }
+    .file-item { grid-template-columns: 60px 1fr; }
+    .file-status { display: none; }
+    #controls { flex-direction: column; }
+    .quality-wrap { width: 100%; }
+  }
+
+  /* ── Pulse animation for converting ── */
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .converting { animation: pulse 1.5s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">VIDEOSQUARE</div>
+  <div class="tagline">stretch to 1:1 · no padding · no cropping</div>
+</header>
+
+<main>
+
+  <!-- Drop Zone -->
+  <div id="dropzone">
+    <span class="drop-icon">⬛</span>
+    <div class="drop-title">UPUŚĆ FILMY TUTAJ</div>
+    <div class="drop-sub">lub <span id="browseLink">wybierz pliki</span> · MP4, MOV, AVI, MKV, WEBM</div>
+    <input type="file" id="fileInput" accept="video/*" multiple>
+  </div>
+
+  <!-- File list (shown inside/below dropzone when files added) -->
+  <div id="fileList"></div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <div class="quality-wrap">
+      <div class="quality-label">
+        Jakość (CRF) <span id="crfVal">23</span>
+      </div>
+      <input type="range" id="crfSlider" min="18" max="28" value="23" step="1">
+    </div>
+    <button class="btn-convert" id="convertBtn">KONWERTUJ →</button>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- Global progress -->
+  <div id="globalProgress">
+    <div class="gp-header">
+      <div class="gp-title converting" id="gpTitle">PRZETWARZANIE</div>
+      <div class="gp-count" id="gpCount">0 / 0</div>
+    </div>
+    <div class="gp-bar-wrap">
+      <div class="gp-bar" id="gpBar"></div>
+    </div>
+    <div class="gp-detail" id="gpDetail">Inicjalizowanie…</div>
+  </div>
+
+  <!-- Download -->
+  <div id="downloadSection">
+    <span class="dl-icon">▣</span>
+    <div class="dl-title">GOTOWE</div>
+    <div class="dl-sub" id="dlSub">Wszystkie filmy zostały przekonwertowane</div>
+    <a href="#" class="btn-download" id="dlBtn">POBIERZ ZIP</a>
+    <button class="btn-reset" id="resetBtn">← Konwertuj kolejne filmy</button>
+  </div>
+
+  <div class="filmstrip"></div>
+
+  <div class="info-bar">
+    <div class="info-item">
+      <div class="info-label">Algorytm</div>
+      <div class="info-value">scale=max(W,H):max(W,H)</div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Kodek</div>
+      <div class="info-value">H.264 (libx264)</div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Rozdzielczość</div>
+      <div class="info-value">Nigdy nie maleje</div>
+    </div>
+    <div class="info-item">
+      <div class="info-label">Wypełnienie</div>
+      <div class="info-value">Brak — tylko rozciąganie</div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let files = []; // { file: File, id: string, status: 'pending'|'converting'|'done'|'error', percent: 0 }
+let isConverting = false;
+
+// ── DOM refs ───────────────────────────────────────────────────────────────
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const fileList = document.getElementById('fileList');
+const controls = document.getElementById('controls');
+const convertBtn = document.getElementById('convertBtn');
+const crfSlider = document.getElementById('crfSlider');
+const crfVal = document.getElementById('crfVal');
+const globalProgress = document.getElementById('globalProgress');
+const gpTitle = document.getElementById('gpTitle');
+const gpCount = document.getElementById('gpCount');
+const gpBar = document.getElementById('gpBar');
+const gpDetail = document.getElementById('gpDetail');
+const downloadSection = document.getElementById('downloadSection');
+const dlBtn = document.getElementById('dlBtn');
+const dlSub = document.getElementById('dlSub');
+const resetBtn = document.getElementById('resetBtn');
+const errorBox = document.getElementById('errorBox');
+const browseLink = document.getElementById('browseLink');
+
+// ── Drag & Drop ────────────────────────────────────────────────────────────
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag-over');
+  addFiles([...e.dataTransfer.files].filter(f => f.type.startsWith('video/')));
+});
+dropzone.addEventListener('click', e => {
+  if (isConverting) return;
+  if (e.target === browseLink || e.target === dropzone || e.target.classList.contains('drop-icon') || e.target.classList.contains('drop-title') || e.target.classList.contains('drop-sub')) {
+    fileInput.click();
+  }
+});
+browseLink.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
+fileInput.addEventListener('change', () => addFiles([...fileInput.files]));
+
+// ── CRF slider ─────────────────────────────────────────────────────────────
+crfSlider.addEventListener('input', () => crfVal.textContent = crfSlider.value);
+
+// ── Add files ──────────────────────────────────────────────────────────────
+function addFiles(newFiles) {
+  newFiles.forEach(f => {
+    if (files.find(e => e.file.name === f.name && e.file.size === f.size)) return; // dedupe
+    files.push({ file: f, id: Math.random().toString(36).slice(2), status: 'pending', percent: 0 });
+  });
+  renderFileList();
+}
+
+function removeFile(id) {
+  files = files.filter(f => f.id !== id);
+  renderFileList();
+}
+
+function renderFileList() {
+  if (files.length === 0) {
+    fileList.style.display = 'none';
+    dropzone.classList.remove('has-files');
+    dropzone.querySelector('.drop-icon').style.display = '';
+    dropzone.querySelector('.drop-title').style.display = '';
+    dropzone.querySelector('.drop-sub').style.display = '';
+    controls.style.display = 'none';
+    return;
+  }
+
+  dropzone.classList.add('has-files');
+  dropzone.querySelector('.drop-icon').style.display = 'none';
+  dropzone.querySelector('.drop-title').style.display = 'none';
+  dropzone.querySelector('.drop-sub').style.display = 'none';
+
+  fileList.style.display = 'block';
+  fileList.innerHTML = '';
+
+  files.forEach(entry => {
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    item.id = 'fi-' + entry.id;
+
+    const barClass = entry.status === 'done' ? 'done' : entry.status === 'error' ? 'error' : '';
+    const statusClass = entry.status === 'done' ? 'done' : entry.status === 'error' ? 'error' : entry.status === 'converting' ? 'active' : '';
+    const statusText = entry.status === 'done' ? 'GOTOWE' : entry.status === 'error' ? 'BŁĄD' : entry.status === 'converting' ? entry.percent.toFixed(0) + '%' : 'OCZEKUJE';
+    const barWidth = entry.status === 'done' || entry.status === 'error' ? 100 : entry.percent;
+
+    const sizeMB = (entry.file.size / 1024 / 1024).toFixed(1);
+
+    item.innerHTML = `
+      <div class="file-thumb">
+        <div class="thumb-placeholder" id="thumb-${entry.id}">▶</div>
+      </div>
+      <div class="file-info">
+        <div class="file-name">${escHtml(entry.file.name)}</div>
+        <div class="file-meta">${sizeMB} MB</div>
+      </div>
+      <div class="file-status">
+        <div class="status-text ${statusClass}">${statusText}</div>
+        <div class="bar-wrap">
+          <div class="bar ${barClass}" style="width:${barWidth}%"></div>
+        </div>
+      </div>
+      ${!isConverting ? `<button class="remove-btn" onclick="removeFile('${entry.id}')" title="Usuń">×</button>` : ''}
+    `;
+    fileList.appendChild(item);
+
+    // Generate video thumbnail
+    generateThumb(entry.file, 'thumb-' + entry.id);
+  });
+
+  // Add more button
+  if (!isConverting) {
+    const addMore = document.createElement('div');
+    addMore.className = 'add-more-row';
+    addMore.innerHTML = `<span>+</span> Dodaj więcej filmów`;
+    addMore.addEventListener('click', () => fileInput.click());
+    fileList.appendChild(addMore);
+  }
+
+  controls.style.display = files.length > 0 && !isConverting ? 'flex' : 'none';
+}
+
+function updateFileStatus(index, status, percent) {
+  if (index < 0 || index >= files.length) return;
+  files[index].status = status;
+  files[index].percent = percent;
+  const item = document.getElementById('fi-' + files[index].id);
+  if (!item) return;
+  const statusEl = item.querySelector('.status-text');
+  const barEl = item.querySelector('.bar');
+  const text = status === 'done' ? 'GOTOWE' : status === 'error' ? 'BŁĄD' : percent.toFixed(0) + '%';
+  if (statusEl) { statusEl.textContent = text; statusEl.className = 'status-text ' + (status === 'done' ? 'done' : status === 'error' ? 'error' : 'active'); }
+  if (barEl) { barEl.style.width = (status === 'done' || status === 'error' ? 100 : percent) + '%'; barEl.className = 'bar' + (status === 'done' ? ' done' : status === 'error' ? ' error' : ''); }
+}
+
+function generateThumb(file, placeholderId) {
+  const placeholder = document.getElementById(placeholderId);
+  if (!placeholder) return;
+  const video = document.createElement('video');
+  video.src = URL.createObjectURL(file);
+  video.muted = true;
+  video.currentTime = 1;
+  video.addEventListener('loadeddata', () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 80; canvas.height = 50;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, 80, 50);
+    const img = document.createElement('img');
+    img.src = canvas.toDataURL('image/jpeg', 0.7);
+    img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+    placeholder.innerHTML = '';
+    placeholder.appendChild(img);
+    URL.revokeObjectURL(video.src);
+  });
+}
+
+// ── Convert ────────────────────────────────────────────────────────────────
+convertBtn.addEventListener('click', async () => {
+  if (files.length === 0 || isConverting) return;
+  startConversion();
+});
+
+async function startConversion() {
+  isConverting = true;
+  errorBox.style.display = 'none';
+  controls.style.display = 'none';
+  downloadSection.style.display = 'none';
+  globalProgress.style.display = 'block';
+  gpTitle.textContent = 'PRZETWARZANIE';
+  gpTitle.classList.add('converting');
+  gpBar.style.width = '0%';
+  gpDetail.textContent = 'Wysyłanie plików…';
+  gpCount.textContent = `0 / ${files.length}`;
+  renderFileList(); // re-render without remove buttons
+
+  // Upload
+  const formData = new FormData();
+  files.forEach(e => formData.append('videos', e.file));
+  formData.append('crf', crfSlider.value);
+
+  let jobId;
+  try {
+    const resp = await fetch('/convert', { method: 'POST', body: formData });
+    if (!resp.ok) throw new Error('Upload failed: ' + resp.status);
+    const data = await resp.json();
+    jobId = data.jobId;
+  } catch (err) {
+    showError(err.message);
+    isConverting = false;
+    return;
+  }
+
+  // SSE
+  const evtSource = new EventSource('/progress/' + jobId);
+  let doneCount = 0;
+
+  evtSource.onmessage = e => {
+    const msg = JSON.parse(e.data);
+
+    if (msg.type === 'start') {
+      gpDetail.textContent = 'Konwertowanie…';
+    }
+
+    if (msg.type === 'file_start') {
+      gpDetail.textContent = `Konwertuję: ${msg.name}`;
+      updateFileStatus(msg.index, 'converting', 0);
+    }
+
+    if (msg.type === 'progress') {
+      const pct = Math.min(99, msg.percent || 0);
+      updateFileStatus(msg.index, 'converting', pct);
+      gpDetail.textContent = `[${msg.index + 1}/${msg.total}] ${msg.name} — ${pct.toFixed(0)}%`;
+      const globalPct = ((msg.index + pct / 100) / msg.total) * 100;
+      gpBar.style.width = globalPct + '%';
+      gpCount.textContent = `${msg.index} / ${msg.total}`;
+    }
+
+    if (msg.type === 'file_done') {
+      doneCount++;
+      updateFileStatus(msg.index, 'done', 100);
+      gpBar.style.width = (doneCount / files.length * 100) + '%';
+      gpCount.textContent = `${doneCount} / ${files.length}`;
+    }
+
+    if (msg.type === 'file_error') {
+      updateFileStatus(msg.index, 'error', 0);
+      gpDetail.textContent = `Błąd: ${msg.name} — ${msg.message}`;
+    }
+
+    if (msg.type === 'zipping') {
+      gpDetail.textContent = 'Tworzenie archiwum ZIP…';
+      gpTitle.textContent = 'PAKOWANIE';
+    }
+
+    if (msg.type === 'done') {
+      evtSource.close();
+      gpBar.style.width = '100%';
+      gpTitle.classList.remove('converting');
+      gpTitle.textContent = 'GOTOWE ✓';
+      gpDetail.textContent = `${doneCount} z ${files.length} filmów przekonwertowanych`;
+
+      setTimeout(() => {
+        globalProgress.style.display = 'none';
+        downloadSection.style.display = 'block';
+        dlBtn.href = msg.downloadUrl;
+        dlSub.textContent = `${doneCount} z ${files.length} filmów · ZIP gotowy do pobrania`;
+        isConverting = false;
+      }, 800);
+    }
+
+    if (msg.type === 'error') {
+      evtSource.close();
+      showError(msg.message);
+      isConverting = false;
+      globalProgress.style.display = 'none';
+      controls.style.display = 'flex';
+    }
+  };
+
+  evtSource.onerror = () => {
+    evtSource.close();
+    showError('Utracono połączenie z serwerem. Odśwież stronę i spróbuj ponownie.');
+    isConverting = false;
+  };
+}
+
+// ── Reset ──────────────────────────────────────────────────────────────────
+resetBtn.addEventListener('click', () => {
+  files = [];
+  isConverting = false;
+  downloadSection.style.display = 'none';
+  globalProgress.style.display = 'none';
+  errorBox.style.display = 'none';
+  dropzone.classList.remove('has-files');
+  dropzone.querySelector('.drop-icon').style.display = '';
+  dropzone.querySelector('.drop-title').style.display = '';
+  dropzone.querySelector('.drop-sub').style.display = '';
+  fileList.style.display = 'none';
+  fileList.innerHTML = '';
+  controls.style.display = 'none';
+  fileInput.value = '';
+});
+
+// ── Error ──────────────────────────────────────────────────────────────────
+function showError(msg) {
+  errorBox.textContent = '⚠ ' + msg;
+  errorBox.style.display = 'block';
+  controls.style.display = files.length > 0 ? 'flex' : 'none';
+  renderFileList();
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
